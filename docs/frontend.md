@@ -95,6 +95,10 @@ cd ..
 make test-browser
 ```
 
-`test-browser` 要求已导出 `MINICODER_TEST_DATABASE_URL`，使用真实 Go 服务与独立 schema，通过测试收件箱读取邮件链接，不发送外部邮件。已有 Chromium/Chrome 时可设置 `CHROMIUM_PATH` 为其可执行文件路径。CI 安装 Chromium 和系统依赖后执行同一入口。
+`test-browser` 要求已导出 `MINICODER_TEST_DATABASE_URL`，使用真实 Go 服务与独立 schema，通过测试收件箱读取邮件链接，不发送外部邮件。已有 Chromium/Chrome 时可设置 `CHROMIUM_PATH` 为其可执行文件路径。
+
+`make test-browser-mailpit` 启动本地 Mailpit，再用同一套 Playwright 用例走真实 SMTP。测试通过 Mailpit API 取出管理员邮箱验证、注册和换址邮件，打开邮件正文中的链接，还检查旧邮箱收到换址通知。每次运行使用独立收件地址，可与手动验收共用收件箱。CI 执行这两种浏览器测试。
+
+手动在浏览器中注册、登录和换址，见[本地 Mailpit 验收](email-api.md#用-mailpit-在本机验收)。
 
 `make build` 和发布脚本都会先构建前端，产物嵌入服务二进制；运行发布包不需要 Node 或独立的 `dist` 目录。直接执行 Go 命令前先运行 `make web-build`，否则缺少 embed 资源。新增页面时，同步 `frontend.go` 与 Vue 路由清单；未知 API、静态资源及路径保持 404。

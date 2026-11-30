@@ -52,3 +52,5 @@ jobs:
         run: cd web && npx playwright install --with-deps chromium
       - name: Check browser authentication flow
         run: make test-browser
+      - name: Check SMTP delivery in the browser flow
+        run: make test-browser-mailpit

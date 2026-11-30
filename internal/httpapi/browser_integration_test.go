@@ -18,6 +18,7 @@ import (
 
 	"github.com/PazVz/mini_coder/internal/auth"
 	"github.com/PazVz/mini_coder/internal/httpapi"
+	"github.com/PazVz/mini_coder/internal/mailer"
 	"github.com/PazVz/mini_coder/internal/testutil"
 )
 
@@ -37,6 +38,32 @@ func (m *browserMailbox) Send(_ context.Context, to, _, body string) error {
 	return nil
 }
 
+func browserMailSender(t *testing.T, router *http.ServeMux) auth.MailSender {
+	t.Helper()
+	if os.Getenv("MINICODER_BROWSER_MAILPIT") == "1" {
+		sender, err := mailer.NewSMTP(mailer.Config{
+			Host:    "127.0.0.1",
+			Port:    1025,
+			TLSMode: "plain",
+			From:    "no-reply@example.test",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sender
+	}
+
+	mailbox := &browserMailbox{links: make(map[string]string)}
+	// This mailbox exists only in the isolated browser test process.
+	router.HandleFunc("GET /__test/mail", func(w http.ResponseWriter, r *http.Request) {
+		mailbox.mu.Lock()
+		defer mailbox.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"link": mailbox.links[r.URL.Query().Get("email")]})
+	})
+	return mailbox
+}
+
 func TestBrowserAuthFlow(t *testing.T) {
 	pool, migrations := testutil.NewDatabase(t)
 	if _, err := migrations.Up(t.Context()); err != nil {
@@ -50,23 +77,15 @@ func TestBrowserAuthFlow(t *testing.T) {
 	server := httptest.NewUnstartedServer(nil)
 	defer server.Close()
 	baseURL := "http://" + server.Listener.Addr().String()
-	mailbox := &browserMailbox{links: make(map[string]string)}
+	router := http.NewServeMux()
 	emails, err := auth.NewEmailService(accounts, auth.EmailConfig{
-		Sender:              mailbox,
+		Sender:              browserMailSender(t, router),
 		PublicURL:           baseURL,
 		RegistrationEnabled: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	router := http.NewServeMux()
-	// This mailbox exists only in the isolated browser test process.
-	router.HandleFunc("GET /__test/mail", func(w http.ResponseWriter, r *http.Request) {
-		mailbox.mu.Lock()
-		defer mailbox.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"link": mailbox.links[r.URL.Query().Get("email")]})
-	})
 	router.Handle("/", httpapi.NewHandler(httpapi.Config{
 		Auth:   accounts,
 		Users:  accounts,

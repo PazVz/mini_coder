@@ -20,6 +20,33 @@ SMTP 为可选能力。不配置时，已有账号登录、用户管理和修改
 
 本地邮件捕获服务可使用 `MINICODER_SMTP_HOST=127.0.0.1`、实际监听端口和 `MINICODER_SMTP_TLS=plain`，用户名与密码留空；明文模式仅允许回环 IP。远程 SMTP 必须使用 TLS。公开注册页为 `/auth/register`；未启用注册时，提交申请返回 `registration_disabled`。
 
+## 用 Mailpit 在本机验收
+
+从仓库根目录运行以下命令。示例使用 Compose 的本地开发数据库；其中已有的管理员和账号可以继续使用。
+
+```bash
+set -a
+. ./.env.example
+set +a
+make db-up
+make migrate-up
+# 首次创建本地管理员时，将终端显示的令牌填入初始化页
+export MINICODER_SETUP_TOKEN="$(openssl rand -hex 32)"
+printf '%s\n' "$MINICODER_SETUP_TOKEN"
+make run-mailpit
+```
+
+`make run-mailpit` 启动 Mailpit 并为本次 Go 进程设置本机 SMTP、发件人和公开注册链接。数据库连接和初始化令牌取自当前终端。可在同一台机器的浏览器中按下表验收。
+
+| 步骤 | 操作与预期 |
+| --- | --- |
+| 准备 | 第一次打开 [本地站点](http://127.0.0.1:8080) 时先创建管理员。 |
+| 注册 | 在 [注册页](http://127.0.0.1:8080/auth/register) 提交 `alice@example.test`，从 [Mailpit 收件箱](http://127.0.0.1:8025) 打开该地址的注册邮件，跟随链接设置用户名和密码。 |
+| 登录 | 使用刚创建的账号登录，账号页应显示已验证的注册邮箱。 |
+| 换址 | 输入新地址和当前密码，在同一浏览器中打开新地址收到的链接并确认。账号页显示新地址，旧地址收到主邮箱已修改的通知。 |
+
+测试邮件由本机 Mailpit 接收，SMTP 端口为 `127.0.0.1:1025`。Ctrl+C 停止 Go 服务；`docker compose stop mailpit` 停止收件箱。自动验证同一流程见[浏览器测试](frontend.md#验证与构建)。
+
 ## API
 
 所有写接口使用单个 JSON 对象、`Content-Type: application/json`，最大 16 KiB，拒绝未知字段；沿用同源 CSRF 防护和 [统一失败响应](auth-api.md#失败响应)。用户名、密码及邮箱规则见 [认证 API](auth-api.md)。
