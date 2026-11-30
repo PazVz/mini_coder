@@ -109,6 +109,8 @@ make check
 | `make web-dev` | 启动 Vite 热更新服务与 API 开发代理 |
 | `make web-build` / `make web-check` | 构建前端 / 类型、格式、构建和前端单元测试 |
 | `make test-browser` | 隔离数据库上的浏览器认证流程测试 |
+| `make test-browser-mailpit` | 浏览器认证流程与实际 SMTP 收件检查 |
+| `make run-mailpit` | 启动本地应用和 Mailpit，手动验收邮件流程 |
 | `make db-up` / `make db-down` | 启停本地数据库，保留卷 |
 | `make migrate-up` / `make migrate-status` | 应用迁移 / 查看状态 |
 | `make migrate-down` | 回滚最近一次迁移，可能删除数据 |

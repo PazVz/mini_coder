@@ -45,7 +45,7 @@ feat(api)!: change workspace response format
 
 | Workflow | 触发条件 | 检查 / 结果 |
 | --- | --- | --- |
-| `CI` | 发往 `main` 的 PR、`main` 推送、手动触发 | `Go CI` 执行 `make check` 与 `make test-browser` |
+| `CI` | 发往 `main` 的 PR、`main` 推送、手动触发 | `Go CI` 执行 `make check`、`make test-browser` 与 `make test-browser-mailpit` |
 | `PR title` | PR 创建、改标题、更新代码、重新打开、转为待评审 | `PR Title` 校验标题格式 |
 | `Release` | 推送 `v*` 标签 | 验证、打包并创建 GitHub Release |
 

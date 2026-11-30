@@ -1,6 +1,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
+.PHONY: mailpit-up run-mailpit test-browser-mailpit
 
 GO ?= go
 VERSION ?= dev
@@ -12,10 +13,13 @@ SQLC := $(GO) run github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
 help:
 	@printf '%s\n' \
 	  'make run        Start the HTTP server' \
+	  'make run-mailpit  Start the local app with public registration and a Mailpit inbox' \
+	  'make mailpit-up  Start the local SMTP inbox on 127.0.0.1:8025' \
 	  'make web-dev    Start Vite on 127.0.0.1:5173 (API proxy to :8080)' \
 	  'make web-build  Build Vue assets for Go embedding' \
 	  'make web-check  Type-check, build, and test the Vue frontend' \
 	  'make test-browser  Browser auth flow with isolated test database' \
+	  'make test-browser-mailpit  Run the browser flow with real SMTP delivery to Mailpit' \
 	  'make fmt        Format Go source files' \
 	  'make check      Check formatting, generated code, vet, tests, and build' \
 	  'make test       Run tests with the race detector' \
@@ -31,6 +35,19 @@ help:
 
 run: web-build
 	$(GO) run ./cmd/server
+
+mailpit-up:
+	docker compose up -d --wait mailpit
+
+run-mailpit: mailpit-up web-build
+	MINICODER_ADDR=127.0.0.1:8080 MINICODER_PUBLIC_URL=http://127.0.0.1:8080 \
+	MINICODER_COOKIE_SECURE=false MINICODER_REGISTRATION_ENABLED=true \
+	MINICODER_SMTP_HOST=127.0.0.1 MINICODER_SMTP_PORT=1025 MINICODER_SMTP_TLS=plain \
+	MINICODER_SMTP_USERNAME= MINICODER_SMTP_PASSWORD= MINICODER_SMTP_FROM=no-reply@example.test \
+	$(GO) run ./cmd/server
+
+test-browser-mailpit: mailpit-up
+	MINICODER_BROWSER_MAILPIT=1 $(MAKE) test-browser
 
 web/node_modules/.package-lock.json: web/package.json web/package-lock.json
 	npm --prefix web ci

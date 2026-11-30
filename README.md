@@ -41,6 +41,8 @@ make check
 
 `make check` 包含前端类型、格式、构建与单元测试、Go 检查和真实数据库集成测试。浏览器流程另运行 `make test-browser`，准备方式见 [前端开发](docs/frontend.md)。连接配置、迁移回滚及发布包使用见 [本地开发](docs/development.md)。
 
+本地测试注册和换邮箱可使用 `make run-mailpit`，在浏览器查看验证邮件；自动验收使用 `make test-browser-mailpit`。见[本地 Mailpit 验收](docs/email-api.md#用-mailpit-在本机验收)。
+
 ## 文档
 
 | 入口 | 内容 |
