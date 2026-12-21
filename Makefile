@@ -65,7 +65,7 @@ web-check: web-build
 
 test-browser: web-build
 	@test -n "$${MINICODER_TEST_DATABASE_URL:-}" || { echo 'Set MINICODER_TEST_DATABASE_URL to a test PostgreSQL database.' >&2; exit 1; }
-	$(GO) test -tags=integration,browser -race -count=1 -timeout=3m -run '^TestBrowserAuthFlow$$' -v ./internal/httpapi
+	$(GO) test -tags=integration,browser -race -count=1 -timeout=3m -run '^TestBrowser(AuthFlow|PasswordReset)$$' -v ./internal/httpapi
 
 fmt:
 	gofmt -w cmd internal web/embed.go

@@ -71,6 +71,7 @@ func run(ctx context.Context, addr, databaseURL string, logger *slog.Logger) err
 	if err != nil {
 		return err
 	}
+	defer emailService.WaitForDeliveries()
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
 	cleanupDone := make(chan struct{})
 	go func() {

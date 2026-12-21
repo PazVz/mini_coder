@@ -37,7 +37,7 @@ func TestEmailVerificationMigrationRoundTrip(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.Down(ctx); err != nil {
+	if _, err := provider.DownTo(ctx, 4); err != nil {
 		t.Fatal(err)
 	}
 	if after, err := queries.GetUserByID(ctx, before.ID); err != nil || after != dbgen.User(before) {
@@ -47,5 +47,41 @@ func TestEmailVerificationMigrationRoundTrip(t *testing.T) {
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM email_actions").Scan(&count); err != nil || count != 0 {
 		t.Fatalf("verification downgrade restored a stale proof: %d error=%v", count, err)
+	}
+}
+
+func TestPasswordResetMigrationPreservesMaintenanceProof(t *testing.T) {
+	pool, provider := testutil.NewDatabase(t)
+	ctx := t.Context()
+	if _, err := provider.UpTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	queries := dbgen.New(pool)
+	user, err := queries.CreateUser(ctx, dbgen.CreateUserParams{Username: "existing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	action := dbgen.CreateEmailActionParams{
+		TokenHash: make([]byte, 32),
+		Purpose:   "change_email",
+		UserID:    pgtype.Int8{Int64: user.ID, Valid: true},
+		Email:     "new@example.com",
+	}
+	if err := queries.CreateEmailAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	migrateUp(t, provider)
+	action.Purpose = "reset_password"
+	action.TokenHash[0] = 1
+	if err := queries.CreateEmailAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.DownTo(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	migrateUp(t, provider)
+	var purpose string
+	if err := pool.QueryRow(ctx, "SELECT string_agg(purpose, ',') FROM email_actions").Scan(&purpose); err != nil || purpose != "change_email" {
+		t.Fatalf("proofs after reset migration round trip = %q, error = %v", purpose, err)
 	}
 }

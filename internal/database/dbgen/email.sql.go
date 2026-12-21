@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const consumePasswordResetAction = `-- name: ConsumePasswordResetAction :one
+DELETE FROM email_actions WHERE token_hash = $1 AND user_id = $2
+    AND purpose = 'reset_password' AND expires_at > clock_timestamp()
+RETURNING user_id
+`
+
+type ConsumePasswordResetActionParams struct {
+	TokenHash []byte
+	UserID    pgtype.Int8
+}
+
+func (q *Queries) ConsumePasswordResetAction(ctx context.Context, arg ConsumePasswordResetActionParams) (pgtype.Int8, error) {
+	row := q.db.QueryRow(ctx, consumePasswordResetAction, arg.TokenHash, arg.UserID)
+	var user_id pgtype.Int8
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const consumeRegistrationAction = `-- name: ConsumeRegistrationAction :one
 DELETE FROM email_actions WHERE token_hash = $1 AND purpose = 'register' AND expires_at > clock_timestamp()
 RETURNING email
@@ -76,6 +94,15 @@ func (q *Queries) DeleteEmailAction(ctx context.Context, tokenHash []byte) error
 	return err
 }
 
+const deleteEmailMaintenanceActions = `-- name: DeleteEmailMaintenanceActions :exec
+DELETE FROM email_actions WHERE user_id = $1 AND purpose IN ('verify_email', 'change_email')
+`
+
+func (q *Queries) DeleteEmailMaintenanceActions(ctx context.Context, userID pgtype.Int8) error {
+	_, err := q.db.Exec(ctx, deleteEmailMaintenanceActions, userID)
+	return err
+}
+
 const deleteExpiredEmailActions = `-- name: DeleteExpiredEmailActions :exec
 DELETE FROM email_actions WHERE expires_at <= clock_timestamp()
 `
@@ -95,21 +122,21 @@ func (q *Queries) DeleteExpiredEmailDeliveryLimits(ctx context.Context) error {
 	return err
 }
 
+const deletePasswordResetAction = `-- name: DeletePasswordResetAction :exec
+DELETE FROM email_actions WHERE user_id = $1 AND purpose = 'reset_password'
+`
+
+func (q *Queries) DeletePasswordResetAction(ctx context.Context, userID pgtype.Int8) error {
+	_, err := q.db.Exec(ctx, deletePasswordResetAction, userID)
+	return err
+}
+
 const deleteRegistrationAction = `-- name: DeleteRegistrationAction :exec
 DELETE FROM email_actions WHERE purpose = 'register' AND email_key = lower($1::text COLLATE "C")
 `
 
 func (q *Queries) DeleteRegistrationAction(ctx context.Context, email string) error {
 	_, err := q.db.Exec(ctx, deleteRegistrationAction, email)
-	return err
-}
-
-const deleteUserEmailActions = `-- name: DeleteUserEmailActions :exec
-DELETE FROM email_actions WHERE user_id = $1
-`
-
-func (q *Queries) DeleteUserEmailActions(ctx context.Context, userID pgtype.Int8) error {
-	_, err := q.db.Exec(ctx, deleteUserEmailActions, userID)
 	return err
 }
 
@@ -126,6 +153,39 @@ func (q *Queries) EmailDeliveryRetryAfter(ctx context.Context, email string) (in
 	var seconds int32
 	err := row.Scan(&seconds)
 	return seconds, err
+}
+
+const lockPasswordResetRecipient = `-- name: LockPasswordResetRecipient :one
+SELECT id, email FROM users
+WHERE email_key = lower($1::text COLLATE "C") AND email_verified_at IS NOT NULL
+    AND status = 'active' AND password_hash IS NOT NULL
+FOR UPDATE
+`
+
+type LockPasswordResetRecipientRow struct {
+	ID    int64
+	Email pgtype.Text
+}
+
+func (q *Queries) LockPasswordResetRecipient(ctx context.Context, email string) (LockPasswordResetRecipientRow, error) {
+	row := q.db.QueryRow(ctx, lockPasswordResetRecipient, email)
+	var i LockPasswordResetRecipientRow
+	err := row.Scan(&i.ID, &i.Email)
+	return i, err
+}
+
+const lockPasswordResetUserAndAction = `-- name: LockPasswordResetUserAndAction :one
+SELECT u.id FROM users u JOIN email_actions a ON a.user_id = u.id
+WHERE a.token_hash = $1 AND a.purpose = 'reset_password' AND a.email_key = u.email_key
+    AND u.email_verified_at IS NOT NULL AND u.status = 'active' AND u.password_hash IS NOT NULL
+FOR UPDATE OF u, a
+`
+
+func (q *Queries) LockPasswordResetUserAndAction(ctx context.Context, tokenHash []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, lockPasswordResetUserAndAction, tokenHash)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockRegistrationAction = `-- name: LockRegistrationAction :one

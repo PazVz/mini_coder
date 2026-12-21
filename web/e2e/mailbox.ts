@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 export const useMailpit = process.env.MINICODER_BROWSER_MAILPIT === '1'
 const mailpitAPI = 'http://127.0.0.1:8025/api/v1'
@@ -31,6 +31,18 @@ export async function readMailpitText(
   return message.Text
 }
 
+export async function expectProofNotPersisted(page: Page, link: string) {
+  const savedState = await page.evaluate(() =>
+    JSON.stringify({
+      local: Object.entries(localStorage),
+      session: Object.entries(sessionStorage),
+      history: history.state,
+    }),
+  )
+  // Vue Router may persist scroll positions; email proofs must never be persisted.
+  expect(savedState).not.toContain(new URLSearchParams(new URL(link).hash.slice(1)).get('token'))
+}
+
 export async function proofLink(
   request: APIRequestContext,
   email: string,
@@ -44,9 +56,13 @@ export async function proofLink(
     expect(urls).toHaveLength(1)
     link = urls[0]!
   } else {
-    const response = await request.get('/__test/mail', { params: { email } })
-    expect(response.ok()).toBe(true)
-    link = (await response.json()).link
+    link = ''
+    await expect(async () => {
+      const response = await request.get('/__test/mail', { params: { email } })
+      expect(response.ok()).toBe(true)
+      link = (await response.json()).link
+      expect(link).not.toBe('')
+    }).toPass({ timeout: 5000 })
   }
   const url = new URL(link)
   expect(url.origin).toBe(process.env.MINICODER_BROWSER_URL)

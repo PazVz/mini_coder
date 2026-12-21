@@ -21,8 +21,8 @@ FROM email_delivery_limits WHERE email_key = lower(sqlc.arg(email)::text COLLATE
 -- name: DeleteRegistrationAction :exec
 DELETE FROM email_actions WHERE purpose = 'register' AND email_key = lower(sqlc.arg(email)::text COLLATE "C");
 
--- name: DeleteUserEmailActions :exec
-DELETE FROM email_actions WHERE user_id = $1;
+-- name: DeleteEmailMaintenanceActions :exec
+DELETE FROM email_actions WHERE user_id = $1 AND purpose IN ('verify_email', 'change_email');
 
 -- name: CreateEmailAction :exec
 INSERT INTO email_actions (token_hash, purpose, user_id, email) VALUES ($1, $2, $3, $4);
@@ -51,3 +51,23 @@ DELETE FROM email_actions WHERE expires_at <= clock_timestamp();
 -- name: DeleteExpiredEmailDeliveryLimits :exec
 DELETE FROM email_delivery_limits WHERE window_start <= clock_timestamp() - interval '1 hour'
     AND last_requested_at <= clock_timestamp() - interval '1 minute';
+
+-- name: LockPasswordResetRecipient :one
+SELECT id, email FROM users
+WHERE email_key = lower(sqlc.arg(email)::text COLLATE "C") AND email_verified_at IS NOT NULL
+    AND status = 'active' AND password_hash IS NOT NULL
+FOR UPDATE;
+
+-- name: DeletePasswordResetAction :exec
+DELETE FROM email_actions WHERE user_id = $1 AND purpose = 'reset_password';
+
+-- name: LockPasswordResetUserAndAction :one
+SELECT u.id FROM users u JOIN email_actions a ON a.user_id = u.id
+WHERE a.token_hash = $1 AND a.purpose = 'reset_password' AND a.email_key = u.email_key
+    AND u.email_verified_at IS NOT NULL AND u.status = 'active' AND u.password_hash IS NOT NULL
+FOR UPDATE OF u, a;
+
+-- name: ConsumePasswordResetAction :one
+DELETE FROM email_actions WHERE token_hash = $1 AND user_id = $2
+    AND purpose = 'reset_password' AND expires_at > clock_timestamp()
+RETURNING user_id;

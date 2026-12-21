@@ -16,7 +16,16 @@ import (
 
 func registerFrontend(router chi.Router) {
 	// Only page routes receive the SPA shell; unknown APIs and assets retain 404s.
-	for _, route := range []string{"/", "/auth/setup", "/auth/register", "/auth/login", "/auth/email/confirm", "/account"} {
+	for _, route := range []string{
+		"/",
+		"/auth/setup",
+		"/auth/register",
+		"/auth/login",
+		"/auth/email/confirm",
+		"/auth/forgot-password",
+		"/auth/reset-password",
+		"/account",
+	} {
 		router.Get(route, frontendPage)
 		router.Head(route, frontendPage)
 	}

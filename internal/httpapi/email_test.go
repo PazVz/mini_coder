@@ -12,6 +12,8 @@ import (
 )
 
 type fakeEmails struct {
+	requestReset func(string) error
+	reset        func(auth.PasswordReset) error
 	request      func(string) error
 	register     func(auth.RegistrationInput) (auth.User, error)
 	verification func(int64, string) error
@@ -22,15 +24,27 @@ type fakeEmails struct {
 func (f fakeEmails) RequestRegistration(_ context.Context, email string) error {
 	return f.request(email)
 }
+
+func (f fakeEmails) RequestPasswordReset(_ context.Context, email string) error {
+	return f.requestReset(email)
+}
+
+func (f fakeEmails) ResetPassword(_ context.Context, input auth.PasswordReset) error {
+	return f.reset(input)
+}
+
 func (f fakeEmails) Register(_ context.Context, input auth.RegistrationInput) (auth.User, error) {
 	return f.register(input)
 }
+
 func (f fakeEmails) RequestEmailVerification(_ context.Context, id int64, session string) error {
 	return f.verification(id, session)
 }
+
 func (f fakeEmails) RequestEmailChange(_ context.Context, id int64, session string, input auth.EmailChange) error {
 	return f.change(id, session, input)
 }
+
 func (f fakeEmails) ConfirmEmail(_ context.Context, id int64, session, token string) (auth.User, error) {
 	return f.confirm(id, session, token)
 }
@@ -57,10 +71,24 @@ func TestEmailHandlers(t *testing.T) {
 		}
 	}
 	h := emailHandler(fakeEmails{
+		requestReset: func(email string) error {
+			calls++
+			if email != "recovery@example.com" {
+				t.Fatal("password reset email not decoded")
+			}
+			return nil
+		},
 		request: func(email string) error {
 			calls++
 			if email != "user@example.com" {
 				t.Fatal("registration email not decoded")
+			}
+			return nil
+		},
+		reset: func(input auth.PasswordReset) error {
+			calls++
+			if input.Token != "private-token" || input.NewPassword != "private password" {
+				t.Fatal("reset input not decoded")
 			}
 			return nil
 		},
@@ -107,6 +135,8 @@ func TestEmailHandlers(t *testing.T) {
 		body   string
 		status int
 	}{
+		{"/api/v1/auth/password/reset/request", `{"email":"recovery@example.com"}`, http.StatusAccepted},
+		{"/api/v1/auth/password/reset", `{"token":"private-token","new_password":"private password"}`, http.StatusNoContent},
 		{"/api/v1/auth/register/request", `{"email":"user@example.com"}`, http.StatusAccepted},
 		{"/api/v1/auth/register", `{"token":"private-token","username":"member","password":"private password"}`, http.StatusCreated},
 		{"/api/v1/auth/email/verification", `{}`, http.StatusAccepted},
@@ -124,13 +154,21 @@ func TestEmailHandlers(t *testing.T) {
 			t.Fatal("email response is cacheable")
 		}
 	}
-	if calls != 5 {
-		t.Fatalf("email service calls = %d, want 5", calls)
+	if calls != 7 {
+		t.Fatalf("email service calls = %d, want 7", calls)
 	}
 }
 
 func TestEmailRequestBoundaries(t *testing.T) {
-	for _, path := range []string{"/api/v1/auth/register/request", "/api/v1/auth/register", "/api/v1/auth/email/verification", "/api/v1/auth/email/change", "/api/v1/auth/email/confirm"} {
+	for _, path := range []string{
+		"/api/v1/auth/password/reset/request",
+		"/api/v1/auth/password/reset",
+		"/api/v1/auth/register/request",
+		"/api/v1/auth/register",
+		"/api/v1/auth/email/verification",
+		"/api/v1/auth/email/change",
+		"/api/v1/auth/email/confirm",
+	} {
 		t.Run(path, func(t *testing.T) {
 			h := emailHandler(fakeEmails{})
 			assertError(t, perform(h, http.MethodPost, path, `{}`, map[string]string{"Origin": "https://evil.example"}), http.StatusForbidden, "csrf_failed")
@@ -171,7 +209,7 @@ func TestEmailErrorMapping(t *testing.T) {
 }
 
 func TestEmailPagesDoNotConsumeProofs(t *testing.T) {
-	for _, path := range []string{"/auth/register", "/auth/email/confirm"} {
+	for _, path := range []string{"/auth/register", "/auth/email/confirm", "/auth/reset-password"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			w := perform(emailHandler(nil), method, path+"?token=untrusted-secret", "", nil)
 			if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "untrusted-secret") {

@@ -30,7 +30,7 @@ func TestMigrations(t *testing.T) {
 	ctx := t.Context()
 	for _, state := range []goose.State{goose.StatePending, goose.StateApplied} {
 		statuses, err := provider.Status(ctx)
-		if err != nil || len(statuses) != 5 {
+		if err != nil || len(statuses) != 6 {
 			t.Fatalf("migration status = %v, error = %v", statuses, err)
 		}
 		for _, status := range statuses {
@@ -44,20 +44,7 @@ func TestMigrations(t *testing.T) {
 	if err != nil || len(results) != 0 {
 		t.Fatalf("repeated migration applied %d changes, error = %v", len(results), err)
 	}
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	// Roll back primary email, user management, authentication and original users.
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Down(ctx); err != nil {
+	if _, err := provider.DownTo(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 	_, err = dbgen.New(pool).GetUserByID(ctx, 1)
@@ -162,17 +149,7 @@ func TestAuthMigrationPreservesExistingUsers(t *testing.T) {
 	if err != nil || u.ID != id || u.Role != "member" {
 		t.Fatalf("upgrade user: %+v %v", u, err)
 	}
-	// Remove verification, primary email and the management gate before authentication.
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Down(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := provider.Down(ctx); err != nil {
+	if _, err := provider.DownTo(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
 	var exists bool

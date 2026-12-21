@@ -32,6 +32,8 @@ type UserManager interface {
 
 // EmailManager owns mailbox proofs, primary address changes and public registration.
 type EmailManager interface {
+	RequestPasswordReset(context.Context, string) error
+	ResetPassword(context.Context, auth.PasswordReset) error
 	RequestRegistration(context.Context, string) error
 	Register(context.Context, auth.RegistrationInput) (auth.User, error)
 	RequestEmailVerification(context.Context, int64, string) error
@@ -110,6 +112,8 @@ func NewHandler(config Config) http.Handler {
 		router.With(a.requireUser).Get("/me", a.me)
 		router.With(a.requireUser, limit.middleware).Post("/password", a.changePassword)
 		router.Post("/logout", a.logout)
+		router.With(a.requireEmails, limit.middleware).Post("/password/reset/request", a.requestPasswordReset)
+		router.With(a.requireEmails, limit.middleware).Post("/password/reset", a.resetPassword)
 		router.With(a.requireEmails, limit.middleware).Post("/register/request", a.requestRegistration)
 		router.With(a.requireEmails, limit.middleware).Post("/register", a.register)
 		router.With(a.requireUser, a.requireEmails, limit.middleware).Post("/email/verification", a.requestEmailVerification)

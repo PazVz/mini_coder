@@ -16,6 +16,36 @@ func (a *api) requireEmails(next http.Handler) http.Handler {
 	})
 }
 
+func (a *api) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
+	input, ok := readJSON[struct {
+		Email string `json:"email"`
+	}](w, r)
+	if !ok {
+		return
+	}
+	if err := a.emails.RequestPasswordReset(r.Context(), input.Email); err != nil {
+		a.serviceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, struct {
+		Message string `json:"message"`
+	}{
+		Message: "如果该邮箱可用于找回密码，你将收到重置邮件。",
+	})
+}
+
+func (a *api) resetPassword(w http.ResponseWriter, r *http.Request) {
+	input, ok := readJSON[auth.PasswordReset](w, r)
+	if !ok {
+		return
+	}
+	if err := a.emails.ResetPassword(r.Context(), input); err != nil {
+		a.serviceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *api) requestRegistration(w http.ResponseWriter, r *http.Request) {
 	input, ok := readJSON[struct {
 		Email string `json:"email"`

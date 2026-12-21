@@ -256,6 +256,15 @@ func TestRegistrationRechecksExpiryAfterWaitingForProof(t *testing.T) {
 		Username: "queued",
 		Password: credentials.Password,
 	}
+	assertProofExpiresWhileLocked(t, pool, func() error {
+		_, err := service.Register(ctx, input)
+		return err
+	})
+}
+
+func assertProofExpiresWhileLocked(t *testing.T, pool *pgxpool.Pool, consume func() error) {
+	t.Helper()
+	ctx := t.Context()
 	if _, err := pool.Exec(ctx, "UPDATE email_actions SET expires_at=clock_timestamp()+interval '2 seconds'"); err != nil {
 		t.Fatal(err)
 	}
@@ -269,8 +278,7 @@ func TestRegistrationRechecksExpiryAfterWaitingForProof(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := service.Register(ctx, input)
-		done <- err
+		done <- consume()
 	}()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
@@ -279,22 +287,23 @@ func TestRegistrationRechecksExpiryAfterWaitingForProof(t *testing.T) {
 	for !expired {
 		select {
 		case err := <-done:
-			t.Fatalf("registration bypassed proof lock: %v", err)
+			t.Fatalf("consumption bypassed proof lock: %v", err)
 		case <-deadline:
-			t.Fatal("registration did not wait for proof expiry")
+			t.Fatal("timed out waiting for proof expiry")
 		case <-ticker.C:
-			var blocked bool
-			if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%email_actions%')").Scan(&blocked); err != nil {
-				t.Fatal(err)
+			if !waiting {
+				const query = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))"
+				if err := pool.QueryRow(ctx, query, int32(tx.Conn().PgConn().PID())).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
 			}
-			waiting = waiting || blocked
 			if err := pool.QueryRow(ctx, "SELECT expires_at <= clock_timestamp() FROM email_actions").Scan(&expired); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	if !waiting {
-		t.Fatal("registration never blocked on the proof")
+		t.Fatal("consumption never blocked on the proof")
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)

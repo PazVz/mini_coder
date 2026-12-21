@@ -4,6 +4,8 @@ import SetupView from '../views/SetupView.vue'
 import RegisterView from '../views/RegisterView.vue'
 import LoginView from '../views/LoginView.vue'
 import ConfirmEmailView from '../views/ConfirmEmailView.vue'
+import ForgotPasswordView from '../views/ForgotPasswordView.vue'
+import ResetPasswordView from '../views/ResetPasswordView.vue'
 import AccountView from '../views/AccountView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
@@ -16,6 +18,8 @@ export function createAppRouter() {
       { path: '/auth/register', component: RegisterView, meta: { title: '注册' } },
       { path: '/auth/login', component: LoginView, meta: { title: '登录' } },
       { path: '/auth/email/confirm', component: ConfirmEmailView, meta: { title: '确认邮箱' } },
+      { path: '/auth/forgot-password', component: ForgotPasswordView, meta: { title: '找回密码' } },
+      { path: '/auth/reset-password', component: ResetPasswordView, meta: { title: '重置密码' } },
       { path: '/account', component: AccountView, meta: { title: '我的账号' } },
       { path: '/:pathMatch(.*)*', component: NotFoundView, meta: { title: '页面不存在' } },
     ],
