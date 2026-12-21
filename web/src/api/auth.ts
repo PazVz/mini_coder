@@ -23,6 +23,10 @@ export const auth = {
   login: (input: Credentials) => post<User>('/auth/login', input),
   me: () => request<User>('/auth/me'),
   logout: () => post<void>('/auth/logout', {}),
+  requestPasswordReset: (email: string) =>
+    post<{ message: string }>('/auth/password/reset/request', { email }),
+  resetPassword: (token: string, new_password: string) =>
+    post<void>('/auth/password/reset', { token, new_password }),
   requestRegistration: (email: string) =>
     post<{ message: string }>('/auth/register/request', { email }),
   register: (input: Credentials & { token: string }) => post<User>('/auth/register', input),

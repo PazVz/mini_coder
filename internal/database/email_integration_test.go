@@ -95,8 +95,8 @@ func TestEmailUniquenessAndCredentialConstraints(t *testing.T) {
 	assertPostgresError(t, err, "23514", "users_email_verification")
 	_, err = pool.Exec(ctx, "UPDATE users SET password_hash='' WHERE id=$1", user.ID)
 	assertPostgresError(t, err, "23514", "users_password_hash_nonempty")
-	// Remove the verification migration before testing the primary-email downgrade.
-	if _, err := provider.Down(ctx); err != nil {
+	// Roll back to the primary-email schema before testing its downgrade.
+	if _, err := provider.DownTo(ctx, 4); err != nil {
 		t.Fatal(err)
 	}
 	// A nullable credential represents an absent password; downgrade must fail atomically.

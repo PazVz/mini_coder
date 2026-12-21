@@ -4,7 +4,8 @@ const proof = shallowRef<{ path: string; token: string } | null>(null)
 
 // Both initial loads and same-document mail links use the same in-memory proof.
 export function rememberEmailProof(path: string, hash: string): boolean {
-  if (!['/auth/register', '/auth/email/confirm'].includes(path)) return false
+  if (!['/auth/register', '/auth/email/confirm', '/auth/reset-password'].includes(path))
+    return false
   const parameters = new URLSearchParams(hash.slice(1))
   if (!parameters.has('token')) return false
   proof.value = { path, token: parameters.get('token') || '' }

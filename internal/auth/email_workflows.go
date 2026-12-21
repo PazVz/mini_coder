@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -56,6 +57,8 @@ type EmailService struct {
 	publicURL           *url.URL
 	registrationEnabled bool
 	logger              *slog.Logger
+	resetSlots          chan struct{}
+	resetDeliveries     sync.WaitGroup
 }
 
 // NewEmailService validates configuration without connecting to the SMTP server.
@@ -65,6 +68,7 @@ func NewEmailService(accounts *Service, config EmailConfig) (*EmailService, erro
 		sender:              config.Sender,
 		registrationEnabled: config.RegistrationEnabled,
 		logger:              config.Logger,
+		resetSlots:          make(chan struct{}, 4),
 	}
 	if s.logger == nil {
 		s.logger = slog.Default()
@@ -284,7 +288,7 @@ func (s *EmailService) requestAccountEmail(ctx context.Context, userID int64, se
 	if err := reserveEmail(ctx, queries, email); err != nil {
 		return err
 	}
-	if err := queries.DeleteUserEmailActions(ctx, pgtype.Int8{Int64: user.ID, Valid: true}); err != nil {
+	if err := queries.DeleteEmailMaintenanceActions(ctx, pgtype.Int8{Int64: user.ID, Valid: true}); err != nil {
 		return fmt.Errorf("replace account email proof: %w", err)
 	}
 	token, err := createEmailAction(ctx, queries, purpose, pgtype.Int8{Int64: user.ID, Valid: true}, email)
@@ -374,7 +378,10 @@ func createEmailAction(ctx context.Context, queries *dbgen.Queries, purpose stri
 
 func (s *EmailService) sendProof(ctx context.Context, token, email, purpose string) error {
 	path, subject := "email/confirm", "验证 mini_coder 邮箱"
-	if purpose == "register" {
+	switch purpose {
+	case "reset_password":
+		path, subject = "reset-password", "重置 mini_coder 密码"
+	case "register":
 		path, subject = "register", "完成 mini_coder 注册"
 	}
 	link := s.publicURL.JoinPath("auth", path)

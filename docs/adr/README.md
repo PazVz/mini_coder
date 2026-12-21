@@ -17,6 +17,7 @@ ADR 记录会影响后续工作的选择及原因，例如架构边界、数据�
 | [0011](0011-smtp-email-verification-and-registration.md) | SMTP 邮箱验证、主邮箱维护与先验证后注册 | 已采纳，已实现 |
 | [0012](0012-vue-authentication-interface.md) | Vue 认证界面、开发代理与 Go 嵌入式同源部署 | 已采纳，已实现 |
 | [0013](0013-mailpit-browser-tests.md) | 使用本地 Mailpit 验收实际 SMTP 投递与浏览器邮件流程 | 已采纳，已实现 |
+| [0014](0014-email-password-reset.md) | 已验证主邮箱找回本地密码、一次性证明和会话撤销 | 提议，分支上已实现 |
 
 ## 使用方式
 

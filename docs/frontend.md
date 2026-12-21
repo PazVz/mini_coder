@@ -1,6 +1,6 @@
 # Vue 前端开发
 
-前端位于 `web/`，实现管理员初始化、邮箱注册、登录、账号资料、邮箱验证与换址、退出。后端继续执行所有认证和授权规则。设计见 [ADR-0012](adr/0012-vue-authentication-interface.md)。
+前端位于 `web/`，实现管理员初始化、邮箱注册、登录、密码找回、账号资料、邮箱验证与换址、退出。后端继续执行所有认证和授权规则。设计见 [ADR-0012](adr/0012-vue-authentication-interface.md)。
 
 ## 环境与版本
 
@@ -52,13 +52,15 @@ make web-dev
 
 服务端 SMTP、数据库和初始化令牌保存在根目录 `.env`，Vite 使用 `web/` 为工程根目录。不要把这些凭据放入 `VITE_*` 变量；它们会进入浏览器构建结果。Vite 的 API 代理只转发 HTTP，不代理 Go 的 SMTP 连接。
 
-## 首次初始化与注册
+## 初始化、注册与密码找回
 
 1. 为 Go 配置至少 32 字节的 `MINICODER_SETUP_TOKEN`，例如使用 `openssl rand -hex 32` 生成；重新加载配置后启动服务。
 2. 浏览器打开首页，未初始化时进入 `/auth/setup`。手动填写令牌、管理员用户名、邮箱和密码，完成后前往登录。初始化完成后可移除服务端初始化令牌并重启。
 3. 配置 SMTP、Public URL，并设置 `MINICODER_REGISTRATION_ENABLED=true`。使用另一个未占用的邮箱进入 `/auth/register` 申请注册。
 4. 从邮件打开链接，填写用户名和密码。成功后使用用户名登录，进入 `/account` 查看已验证的邮箱；退出后再次访问该页面会进入登录页。
 5. 已有用户可在账号页面验证当前邮箱或申请换址；打开维护邮件时如果尚未登录，可以在确认页直接登录，再明确确认邮箱。
+
+忘记密码时，从登录页进入 `/auth/forgot-password`，填写已验证主邮箱。在邮件中打开 `/auth/reset-password` 的链接并设置新密码。
 
 邮件片段在页面启动时清除。刷新或离开表单后要从原邮件重新打开；重发使旧令牌失效。注册、SMTP、唯一邮箱、限流与错误码规则见 [邮箱 API](email-api.md)。
 
@@ -73,7 +75,7 @@ make web-dev
 | `web/src/api/` | HTTP 请求、用户类型和后端契约 |
 | `web/src/composables/` | 内存中的会话、提交状态与重发冷却 |
 | `internal/httpapi/frontend.go`、`web/embed.go` | Go 提供页面与构建资源 |
-| `web/e2e/auth.spec.ts` | 浏览器完整流程 |
+| `web/e2e/auth.spec.ts`、`web/e2e/password-reset.spec.ts` | 浏览器认证和密码找回流程 |
 
 组件使用 Composition API 与 `<script setup lang="ts">`。字段名保持后端的 `snake_case`；页面依赖明确的小函数，使用原生 fetch。格式化运行 `npm --prefix web run format`。
 
@@ -97,7 +99,7 @@ make test-browser
 
 `test-browser` 要求已导出 `MINICODER_TEST_DATABASE_URL`，使用真实 Go 服务与独立 schema，通过测试收件箱读取邮件链接，不发送外部邮件。已有 Chromium/Chrome 时可设置 `CHROMIUM_PATH` 为其可执行文件路径。
 
-`make test-browser-mailpit` 启动本地 Mailpit，再用同一套 Playwright 用例走真实 SMTP。测试通过 Mailpit API 取出管理员邮箱验证、注册和换址邮件，打开邮件正文中的链接，还检查旧邮箱收到换址通知。每次运行使用独立收件地址，可与手动验收共用收件箱。CI 执行这两种浏览器测试。
+`make test-browser-mailpit` 启动本地 Mailpit，再用同一套 Playwright 用例走真实 SMTP。测试通过 Mailpit API 取出管理员邮箱验证、注册和换址邮件，打开邮件正文中的链接，还检查旧邮箱收到换址通知。每次运行使用独立收件地址，可与手动验收共用收件箱。两种模式还在独立测试库 schema 上验收找回密码，检查刷新页面后需重新打开邮件链接，重置后旧密码、旧会话和已使用的链接均失效，新密码可以登录。CI 执行这两种浏览器测试。
 
 手动在浏览器中注册、登录和换址，见[本地 Mailpit 验收](email-api.md#用-mailpit-在本机验收)。
 

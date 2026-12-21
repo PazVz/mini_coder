@@ -1,26 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { proofLink, readMailpitText, useMailpit } from './mailbox'
+import { expectProofNotPersisted, proofLink, readMailpitText, useMailpit } from './mailbox'
 
 if (!process.env.MINICODER_BROWSER_URL || !process.env.MINICODER_BROWSER_SETUP_TOKEN) {
   throw new Error('请从仓库根目录运行 make test-browser，由 Go 创建隔离的测试服务。')
 }
 
 const password = 'browser-test-password-123'
-
-async function expectProofNotPersisted(page: Page, link: string) {
-  const savedState = await page.evaluate(() =>
-    JSON.stringify({
-      local: Object.entries(localStorage),
-      session: Object.entries(sessionStorage),
-      history: history.state,
-    }),
-  )
-  // Vue Router may persist scroll positions; email proofs must never be persisted.
-  expect(savedState).not.toContain(new URLSearchParams(new URL(link).hash.slice(1)).get('token'))
-}
 
 test('initialize, register, restore sessions, confirm email after login, and log out', async ({
   page,
